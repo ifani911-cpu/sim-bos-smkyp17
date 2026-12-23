@@ -366,7 +366,12 @@
             localStorage.setItem(PWD_STORAGE_KEY, JSON.stringify(state.passwords));
           }
           updateSheetsBadge('online');
-          render();
+          // Jangan render ulang otomatis saat user sedang mengisi form, edit password, atau edit surat
+          const isEditingView = state.view === 'form' || state.view === 'passwords' || state.view === 'surat';
+          const modalOpen = !document.getElementById('modal-overlay')?.classList.contains('hidden');
+          if (!silent || (!isEditingView && !modalOpen)) {
+            render();
+          }
         }
       } catch (err) {
         console.warn('Gagal mengambil data dari Google Sheets:', err);
