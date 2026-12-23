@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Pengajuan Pengadaan Dana BOS</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- SheetJS for Excel Export (.xlsx) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      #main-content { margin-left: 0 !important; padding: 0 !important; }
+      #print-area { display: block !important; width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Overlay Sidebar Mobile -->
+  <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden backdrop-blur-xs"></div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="fixed top-0 left-0 z-40 h-screen w-72 bg-slate-900 text-slate-100 flex flex-col transition-transform duration-300 -translate-x-full lg:translate-x-0 no-print">
+    <!-- Brand -->
+    <div class="px-6 py-5 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i data-lucide="landmark" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-sm leading-tight tracking-wide">SIM-BOS</h1>
+          <p class="text-[11px] text-slate-400">Pengajuan Pengadaan</p>
+        </div>
+      </div>
+      <button onclick="toggleSidebar()" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Role Switcher -->
+    <div class="px-5 py-4 border-b border-slate-800 bg-slate-950/40">
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+        Simulasi Peran Aktif
+      </label>
+      <div class="relative">
+        <select id="role-select" onchange="requestChangeRole(this.value)" class="w-full appearance-none bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium rounded-xl px-3 py-2.5 pr-8 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          <option value="guru">👨‍🏫 Guru / Staf (Pengusul)</option>
+          <optgroup label="Kepala Bidang / Waka">
+            <option value="Kesiswaan">🎓 Waka Kesiswaan</option>
+            <option value="Kurikulum">📚 Waka Kurikulum</option>
+            <option value="Sarpras">🏗️ Waka Sarpras</option>
+            <option value="Humas">🤝 Waka Humas</option>
+            <option value="Kesehatan">🩺 Kesehatan / UKS</option>
+            <option value="Perpustakaan">📖 Perpustakaan</option>
+          </optgroup>
+          <optgroup label="Keuangan">
+            <option value="bendahara">💼 Bendahara BOS</option>
+          </optgroup>
+        </select>
+        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+      </div>
+      <div id="role-badge" class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400">
+        <span class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="role-status-text">Akses Terbuka</span>
+        </span>
+        <span id="cloud-status" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Lokal</span>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav id="sidebar-nav" class="flex-1 overflow-y-auto px-4 py-4 space-y-1.5"></nav>
+
+    <!-- Footer Info -->
+    <div class="p-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-2">
+      <div class="flex items-center justify-between">
+        <span>Tahun Anggaran</span>
+        <span class="font-semibold text-slate-200">2026</span>
+      </div>
+      <button id="sidebar-logout-btn" onclick="logoutToGuru()" class="hidden w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white transition font-semibold text-xs">
+        <i data-lucide="lock" class="w-3.5 h-3.5"></i> Kunci Akses / Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div id="main-content" class="lg:ml-72 min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 no-print">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div class="min-w-0">
+          <h2 id="page-title" class="text-base sm:text-lg font-bold text-slate-900 truncate">Formulir Pengusulan Pengadaan</h2>
+          <p id="page-subtitle" class="text-xs text-slate-500 truncate">Ajukan kebutuhan barang atau kegiatan ke bidang terkait</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-logout" onclick="logoutToGuru()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-600 hover:bg-rose-100 transition">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Kunci Akses</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- View Container -->
+    <main id="app-view" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto"></main>
+  </div>
+
+  <!-- Generic Modal -->
+  <div id="modal-overlay" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 no-print">
+    <div id="modal-box" class="bg-white rounded-2xl shadow-2xl border border-slate-100 w-full max-w-md overflow-hidden transform transition-all">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-slate-900 text-base">Judul Modal</h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6"></div>
+      <div id="modal-footer" class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">Batal</button>
+        <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Cloud Sync (Module) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+
+    const updateCloudBadge = (connected) => {
+      const el = document.getElementById('cloud-status');
+      if (!el) return;
+      if (connected) {
+        el.textContent = 'Online';
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold';
+      } else {
+        el.textContent = 'Lokal';
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300';
+      }
+    };
+
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        const initAuth = async () => {
+          try {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+          } catch (err) {
+            console.error("Auth error:", err);
+          }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (!user) return;
+          updateCloudBadge(true);
+
+          // Listen usulan pengadaan
+          const itemsCol = collection(db, 'artifacts', appId, 'public', 'data', 'bos_items');
+          onSnapshot(itemsCol, (snapshot) => {
+            if (!snapshot.empty) {
+              const cloudItems = [];
+              snapshot.forEach(d => cloudItems.push(d.data()));
+              cloudItems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              if (typeof window.onCloudItemsUpdate === 'function') {
+                window.onCloudItemsUpdate(cloudItems);
+              }
+            } else if (typeof window.getLocalItems === 'function') {
+              const local = window.getLocalItems();
+              if (local && local.length > 0) {
+                window.cloudSaveAllItems(local);
+              }
+            }
+          }, (err) => {
+            console.error("Firestore items listener error:", err);
+          });
+
+          // Listen passwords
+          const pwdDoc = doc(db, 'artifacts', appId, 'public', 'data', 'bos_config', 'passwords');
+          onSnapshot(pwdDoc, (snap) => {
+            if (snap.exists() && typeof window.onCloudPasswordsUpdate === 'function') {
+              window.onCloudPasswordsUpdate(snap.data());
+            } else if (typeof window.getLocalPasswords === 'function') {
+              window.cloudSavePasswords(window.getLocalPasswords());
+            }
+          }, (err) => {
+            console.error("Firestore passwords listener error:", err);
+          });
+        });
+
+        initAuth();
+      }
+    } catch (e) {
+      console.warn("Firebase tidak tersedia, menggunakan mode lokal:", e);
+      updateCloudBadge(false);
+    }
+
+    window.cloudSaveAllItems = async (items) => {
+      if (!currentUser || !db) return;
+      try {
+        const batch = writeBatch(db);
+        items.forEach(item => {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'bos_items', item.id);
+          batch.set(ref, item);
+        });
+        await batch.commit();
+      } catch (e) {
+        console.error("Gagal menyimpan semua usulan ke cloud:", e);
+      }
+    };
+
+    window.cloudDeleteItem = async (itemId) => {
+      if (!currentUser || !db) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'bos_items', itemId));
+      } catch (e) {
+        console.error("Gagal menghapus usulan dari cloud:", e);
+      }
+    };
+
+    window.cloudSavePasswords = async (passwords) => {
+      if (!currentUser || !db) return;
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'bos_config', 'passwords'), passwords);
+      } catch (e) {
+        console.error("Gagal menyimpan password ke cloud:", e);
+      }
+    };
+  </script>
+
+  <!-- Main Application Script -->
+  <script>
+    const STORAGE_KEY = 'bos_pengadaan_items_v2';
+    const PWD_STORAGE_KEY = 'bos_pengadaan_passwords_v2';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxGduGELh0XA-_KfD8J1MfZuF2GpPPh5hgh5VPUIeEzVYDX64WsxFW29KxOyrEIj9ft/exec';
+
+    const DEFAULT_PASSWORDS = {
+      Kesiswaan: 'saktituju',
+      Kurikulum: 'efendi17',
+      Sarpras: 'aigopras',
+      Humas: 'humas17',
+      Kesehatan: 'ukstujuh',
+      Perpustakaan: 'bukukita',
+      bendahara: '123123'
+    };
+
+    const BIDANG_LIST = ['Kesiswaan', 'Kurikulum', 'Sarpras', 'Humas', 'Kesehatan', 'Perpustakaan'];
+
+    const SAMPLE_DATA = [
+      {
+        id: 'USL-2026-001',
+        tanggal: '2026-01-12',
+        pengusul: 'Budi Santoso, S.Pd',
+        bidang: 'Kurikulum',
+        namaBarang: 'Kertas HVS A4 80gsm (Untuk Ujian & Modul)',
+        spesifikasi: 'Sidu / PaperOne A4 80gsm',
+        jumlah: 10,
+        satuan: 'Rim',
+        hargaSatuan: 65000,
+        prioritas: 'Tinggi',
+        status: 'Usulan Baru',
+        catatanBidang: '',
+        catatanBendahara: '',
+        createdAt: Date.now() - 86400000
+      }
+    ];
+
+    const state = {
+      role: 'guru',
+      view: 'form',
+      items: [],
+      passwords: { ...DEFAULT_PASSWORDS },
+      filterBidang: 'Semua',
+      filterStatus: 'Semua',
+      chartInstance: null
+    };
+
+    function formatRupiah(angka) {
+      return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      }).format(Number(angka) || 0);
+    }
+
+    function getTotal(item) {
+      return (Number(item.jumlah) || 0) * (Number(item.hargaSatuan) || 0);
+    }
+
+    function getRoleLabel(role) {
+      if (role === 'guru') return 'Guru / Staf';
+      if (role === 'bendahara') return 'Bendahara BOS';
+      if (role === 'Kesehatan') return 'Kesehatan / UKS';
+      return `Waka ${role}`;
+    }
+
+    // Storage & Cloud Bridge (Google Sheets + Local Fallback)
+    function updateSheetsBadge(status, text) {
+      const el = document.getElementById('cloud-status');
+      if (!el) return;
+      if (status === 'online') {
+        el.textContent = text || 'Sheets Online';
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold';
+      } else if (status === 'syncing') {
+        el.textContent = text || 'Sinkronisasi...';
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold';
+      } else {
+        el.textContent = text || 'Lokal';
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300';
+      }
+    }
+
+    async function fetchFromGoogleSheets(silent = false) {
+      if (!GAS_API_URL) return;
+      if (!silent) updateSheetsBadge('syncing');
+      try {
+        const res = await fetch(`${GAS_API_URL}?action=getAll&t=${Date.now()}`, {
+          method: 'GET',
+          redirect: 'follow'
+        });
+        const data = await res.json();
+        if (data && data.status === 'ok') {
+          if (Array.isArray(data.items)) {
+            state.items = data.items.map(i => ({
+              ...i,
+              jumlah: Number(i.jumlah) || 1,
+              hargaSatuan: Number(i.hargaSatuan) || 0,
+              createdAt: Number(i.createdAt) || Date.now()
+            })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items));
+          }
+          if (data.passwords && Object.keys(data.passwords).length > 0) {
+            state.passwords = { ...DEFAULT_PASSWORDS, ...data.passwords };
+            localStorage.setItem(PWD_STORAGE_KEY, JSON.stringify(state.passwords));
+          }
+          updateSheetsBadge('online');
+          render();
+        }
+      } catch (err) {
+        console.warn('Gagal mengambil data dari Google Sheets:', err);
+        updateSheetsBadge('offline', 'Lokal');
+      }
+    }
+
+    async function pushItemsToGoogleSheets(items) {
+      if (!GAS_API_URL) return;
+      updateSheetsBadge('syncing', 'Menyimpan...');
+      try {
+        await fetch(GAS_API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'saveAllItems', items })
+        });
+        setTimeout(() => updateSheetsBadge('online'), 800);
+      } catch (err) {
+        console.error('Gagal menyimpan usulan ke Google Sheets:', err);
+        updateSheetsBadge('offline', 'Gagal Sync');
+      }
+    }
+
+    async function pushPasswordsToGoogleSheets(passwords) {
+      if (!GAS_API_URL) return;
+      updateSheetsBadge('syncing', 'Menyimpan...');
+      try {
+        await fetch(GAS_API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'savePasswords', passwords })
+        });
+        setTimeout(() => updateSheetsBadge('online'), 800);
+      } catch (err) {
+        console.error('Gagal menyimpan password ke Google Sheets:', err);
+        updateSheetsBadge('offline', 'Gagal Sync');
+      }
+    }
+
+    function loadData() {
+      try {
+        const rawItems = localStorage.getItem(STORAGE_KEY);
+        if (rawItems) {
+          state.items = JSON.parse(rawItems);
+        } else {
+          state.items = [...SAMPLE_DATA];
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items));
+        }
+      } catch (e) {
+        state.items = [...SAMPLE_DATA];
+      }
+
+      try {
+        const rawPwd = localStorage.getItem(PWD_STORAGE_KEY);
+        if (rawPwd) {
+          state.passwords = { ...DEFAULT_PASSWORDS, ...JSON.parse(rawPwd) };
+        } else {
+          state.passwords = { ...DEFAULT_PASSWORDS };
+          localStorage.setItem(PWD_STORAGE_KEY, JSON.stringify(state.passwords));
+        }
+      } catch (e) {
+        state.passwords = { ...DEFAULT_PASSWORDS };
+      }
+
+      // Ambil data terbaru dari Google Sheets saat aplikasi dibuka
+      fetchFromGoogleSheets();
+      // Sinkronisasi otomatis setiap 15 detik agar data tetap realtime
+      setInterval(() => fetchFromGoogleSheets(true), 15000);
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items));
+      pushItemsToGoogleSheets(state.items);
+      if (typeof window.cloudSaveAllItems === 'function') {
+        window.cloudSaveAllItems(state.items);
+      }
+    }
+
+    function savePasswords() {
+      localStorage.setItem(PWD_STORAGE_KEY, JSON.stringify(state.passwords));
+      pushPasswordsToGoogleSheets(state.passwords);
+      if (typeof window.cloudSavePasswords === 'function') {
+        window.cloudSavePasswords(state.passwords);
+      }
+    }
+
+    window.getLocalItems = () => state.items;
+    window.getLocalPasswords = () => state.passwords;
+    window.onCloudItemsUpdate = (cloudItems) => {
+      state.items = cloudItems;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items));
+      render();
+    };
+    window.onCloudPasswordsUpdate = (cloudPwd) => {
+      state.passwords = { ...DEFAULT_PASSWORDS, ...cloudPwd };
+      localStorage.setItem(PWD_STORAGE_KEY, JSON.stringify(state.passwords));
+    };
+
+    // Toast
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-white',
+        warning: 'bg-amber-500 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(20px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Modal
+    let currentModalConfirm = null;
+    function openModal(title, bodyHtml, confirmText = 'Simpan', confirmBtnClass = 'bg-indigo-600 hover:bg-indigo-700', onConfirm = null, showFooter = true) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      const footer = document.getElementById('modal-footer');
+      const confirmBtn = document.getElementById('modal-confirm-btn');
+      if (showFooter) {
+        footer.classList.remove('hidden');
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = `px-4 py-2 rounded-xl text-xs font-semibold text-white transition ${confirmBtnClass}`;
+        currentModalConfirm = onConfirm;
+        confirmBtn.onclick = () => {
+          if (typeof currentModalConfirm === 'function') currentModalConfirm();
+        };
+      } else {
+        footer.classList.add('hidden');
+        currentModalConfirm = null;
+      }
+      const overlay = document.getElementById('modal-overlay');
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeModal() {
+      const overlay = document.getElementById('modal-overlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+      currentModalConfirm = null;
+    }
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebar-overlay');
+      sidebar.classList.toggle('-translate-x-full');
+      overlay.classList.toggle('hidden');
+    }
+
+    // Role & Auth
+    function requestChangeRole(targetRole) {
+      const selectEl = document.getElementById('role-select');
+      if (targetRole === 'guru') {
+        changeRole('guru');
+        return;
+      }
+      if (targetRole === state.role) return;
+
+      // Minta password
+      selectEl.value = state.role;
+      openModal(
+        `Verifikasi Akses ${getRoleLabel(targetRole)}`,
+        `
+          <p class="text-xs text-slate-600 mb-3">Masukkan password untuk membuka rekap dan menu <strong>${getRoleLabel(targetRole)}</strong>.</p>
+          <input type="password" id="login-pwd-input" placeholder="Masukkan password..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onkeydown="if(event.key==='Enter') document.getElementById('modal-confirm-btn').click()" />
+          <p id="login-pwd-error" class="text-xs text-rose-600 font-medium mt-2 hidden">Password salah. Silakan coba lagi.</p>
+        `,
+        'Masuk',
+        'bg-indigo-600 hover:bg-indigo-700',
+        () => {
+          const input = document.getElementById('login-pwd-input').value;
+          const expected = state.passwords[targetRole] || DEFAULT_PASSWORDS[targetRole];
+          if (input === expected) {
+            closeModal();
+            changeRole(targetRole);
+            showToast(`Berhasil masuk sebagai ${getRoleLabel(targetRole)}.`, 'success');
+          } else {
+            document.getElementById('login-pwd-error').classList.remove('hidden');
+          }
+        }
+      );
+      setTimeout(() => {
+        const inp = document.getElementById('login-pwd-input');
+        if (inp) inp.focus();
+      }, 150);
+    }
+
+    function changeRole(newRole) {
+      state.role = newRole;
+      document.getElementById('role-select').value = newRole;
+      if (newRole === 'guru') {
+        state.view = 'form';
+      } else if (newRole === 'bendahara') {
+        state.view = 'bendahara';
+      } else {
+        state.view = 'bidang';
+      }
+      render();
+    }
+
+    function logoutToGuru() {
+      changeRole('guru');
+      showToast('Akses dikunci. Kembali ke mode Guru / Staf.', 'info');
+    }
+
+    // Navigation
+    function setView(viewName) {
+      state.view = viewName;
+      render();
+      if (window.innerWidth < 1024) {
+        const sidebar = document.getElementById('sidebar');
+        if (!sidebar.classList.contains('-translate-x-full')) toggleSidebar();
+      }
+    }
+
+    function renderNavigation() {
+      const nav = document.getElementById('sidebar-nav');
+      const roleStatus = document.getElementById('role-status-text');
+      const btnLogout = document.getElementById('btn-logout');
+      const sidebarLogout = document.getElementById('sidebar-logout-btn');
+
+      if (state.role === 'guru') {
+        roleStatus.textContent = 'Akses Terbuka';
+        btnLogout.classList.add('hidden');
+        sidebarLogout.classList.add('hidden');
+      } else {
+        roleStatus.textContent = 'Terkunci (Terverifikasi)';
+        btnLogout.classList.remove('hidden');
+        sidebarLogout.classList.remove('hidden');
+      }
+
+      const itemBtn = (id, icon, label, active) => `
+        <button onclick="setView('${id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}">
+          <i data-lucide="${icon}" class="w-4 h-4"></i>
+          <span>${label}</span>
+        </button>
+      `;
+
+      let html = '';
+      if (state.role === 'guru') {
+        html += itemBtn('form', 'file-plus-2', 'Form Pengusulan', state.view === 'form');
+        html += itemBtn('riwayat', 'history', 'Riwayat Usulan', state.view === 'riwayat');
+      } else if (state.role === 'bendahara') {
+        html += itemBtn('bendahara', 'layout-dashboard', 'Dashboard Bendahara', state.view === 'bendahara');
+        html += itemBtn('surat', 'file-text', 'Cetak Surat Resmi', state.view === 'surat');
+        html += itemBtn('passwords', 'key-round', 'Manajemen Password', state.view === 'passwords');
+        html += itemBtn('form', 'file-plus-2', 'Input Usulan Baru', state.view === 'form');
+      } else {
+        html += itemBtn('bidang', 'clipboard-list', `Rekap ${state.role}`, state.view === 'bidang');
+        html += itemBtn('surat', 'file-text', 'Cetak Surat Resmi', state.view === 'surat');
+        html += itemBtn('form', 'file-plus-2', 'Tambah Usulan Langsung', state.view === 'form');
+      }
+      nav.innerHTML = html;
+    }
+
+    // Actions
+    function deleteItem(id) {
+      if (state.role === 'guru') {
+        showToast('Akses ditolak: Hanya Bidang dan Bendahara BOS yang dapat menghapus data.', 'error');
+        return;
+      }
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      openModal(
+        'Hapus Data Usulan?',
+        `
+          <p class="text-sm text-slate-600">Apakah Anda yakin ingin menghapus usulan berikut secara permanen?</p>
+          <div class="mt-3 p-3 rounded-xl bg-rose-50 border border-rose-100 text-xs space-y-1">
+            <div class="font-bold text-rose-900">${item.namaBarang}</div>
+            <div class="text-rose-700">${item.id} &bull; ${item.bidang} &bull; ${formatRupiah(getTotal(item))}</div>
+          </div>
+        `,
+        'Ya, Hapus Permanen',
+        'bg-rose-600 hover:bg-rose-700',
+        () => {
+          state.items = state.items.filter(i => i.id !== id);
+          saveData();
+          if (typeof window.cloudDeleteItem === 'function') {
+            window.cloudDeleteItem(id);
+          }
+          showToast(`Data usulan ${item.id} berhasil dihapus.`, 'info');
+          closeModal();
+          render();
+        }
+      );
+    }
+
+    function updatePriority(id, value) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      item.prioritas = value;
+      saveData();
+      showToast(`Prioritas ${item.id} diubah ke ${value}.`, 'info');
+      render();
+    }
+
+    function submitToBendahara(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      item.status = 'Diajukan ke Bendahara';
+      saveData();
+      showToast(`${item.namaBarang} diajukan ke Bendahara BOS.`, 'success');
+      render();
+    }
+
+    function openCatatanBidangModal(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      openModal(
+        'Catatan Kepala Bidang',
+        `
+          <p class="text-xs text-slate-500 mb-2">${item.namaBarang}</p>
+          <textarea id="catatan-bidang-input" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Tulis alasan urgensi atau catatan...">${item.catatanBidang || ''}</textarea>
+        `,
+        'Simpan Catatan',
+        'bg-indigo-600 hover:bg-indigo-700',
+        () => {
+          item.catatanBidang = document.getElementById('catatan-bidang-input').value.trim();
+          saveData();
+          closeModal();
+          showToast('Catatan bidang disimpan.', 'success');
+          render();
+        }
+      );
+    }
+
+    function openVerifikasiModal(id, newStatus) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      const btnColors = {
+        Disetujui: 'bg-emerald-600 hover:bg-emerald-700',
+        Ditunda: 'bg-amber-500 hover:bg-amber-600',
+        Ditolak: 'bg-rose-600 hover:bg-rose-700'
+      };
+      openModal(
+        `Verifikasi: ${newStatus}`,
+        `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs mb-3">
+            <div class="font-bold text-slate-900">${item.namaBarang}</div>
+            <div class="text-slate-600">${item.bidang} &bull; ${formatRupiah(getTotal(item))}</div>
+          </div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Bendahara BOS</label>
+          <textarea id="catatan-bendahara-input" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Opsional: alasan persetujuan, revisi, atau penolakan...">${item.catatanBendahara || ''}</textarea>
+        `,
+        `Simpan Status: ${newStatus}`,
+        btnColors[newStatus] || 'bg-indigo-600',
+        () => {
+          item.status = newStatus;
+          item.catatanBendahara = document.getElementById('catatan-bendahara-input').value.trim();
+          saveData();
+          closeModal();
+          showToast(`Status usulan diubah menjadi ${newStatus}.`, 'success');
+          render();
+        }
+      );
+    }
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const pengusul = document.getElementById('f-pengusul').value.trim();
+      const bidang = document.getElementById('f-bidang').value;
+      const namaBarang = document.getElementById('f-nama').value.trim();
+      const spesifikasi = document.getElementById('f-spek').value.trim();
+      const jumlah = Number(document.getElementById('f-jumlah').value) || 1;
+      const satuan = document.getElementById('f-satuan').value.trim() || 'Unit';
+      const hargaSatuan = Number(document.getElementById('f-harga').value) || 0;
+      const prioritas = document.getElementById('f-prioritas').value;
+
+      const nextNum = String(state.items.length + 1).padStart(3, '0');
+      const newItem = {
+        id: `USL-2026-${nextNum}-${Math.floor(Math.random()*90+10)}`,
+        tanggal: new Date().toISOString().split('T')[0],
+        pengusul,
+        bidang,
+        namaBarang,
+        spesifikasi,
+        jumlah,
+        satuan,
+        hargaSatuan,
+        prioritas,
+        status: state.role === 'guru' ? 'Usulan Baru' : 'Diajukan ke Bendahara',
+        catatanBidang: '',
+        catatanBendahara: '',
+        createdAt: Date.now()
+      };
+
+      state.items.unshift(newItem);
+      saveData();
+      showToast('Usulan pengadaan berhasil dikirim!', 'success');
+      if (state.role === 'guru') {
+        state.view = 'riwayat';
+      } else if (state.role === 'bendahara') {
+        state.view = 'bendahara';
+      } else {
+        state.view = 'bidang';
+      }
+      render();
+    }
+
+    function updateCalcPreview() {
+      const j = Number(document.getElementById('f-jumlah')?.value) || 0;
+      const h = Number(document.getElementById('f-harga')?.value) || 0;
+      const el = document.getElementById('f-total-preview');
+      if (el) el.textContent = formatRupiah(j * h);
+    }
+
+    function saveAllPasswordsForm(e) {
+      e.preventDefault();
+      if (state.role !== 'bendahara') return;
+      [...BIDANG_LIST, 'bendahara'].forEach(key => {
+        const inp = document.getElementById(`pwd-${key}`);
+        if (inp && inp.value.trim()) {
+          state.passwords[key] = inp.value.trim();
+        }
+      });
+      savePasswords();
+      showToast('Seluruh password berhasil diperbarui dan disinkronkan!', 'success');
+      render();
+    }
+
+    function exportCSV() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Library Excel belum termuat, pastikan koneksi internet aktif.', 'error');
+        return;
+      }
+
+      const tglCetak = new Date().toLocaleDateString('id-ID', {
+        day: '2-digit', month: 'long', year: 'numeric'
+      });
+
+      const aoa = [
+        ['LAPORAN REKAPITULASI PENGAJUAN PENGADAAN DANA BOS'],
+        [`Dicetak pada: ${tglCetak} | Total Item: ${state.items.length}`],
+        [],
+        [
+          'No', 'ID Usulan', 'Tanggal', 'Pengusul', 'Bidang',
+          'Nama Barang / Kegiatan', 'Spesifikasi', 'Jumlah', 'Satuan',
+          'Harga Satuan (Rp)', 'Total Estimasi (Rp)', 'Prioritas',
+          'Status', 'Catatan Bidang', 'Catatan Bendahara'
+        ]
+      ];
+
+      let grandTotal = 0;
+      let totalApproved = 0;
+
+      state.items.forEach((i, idx) => {
+        const total = getTotal(i);
+        grandTotal += total;
+        if (i.status === 'Disetujui') totalApproved += total;
+
+        aoa.push([
+          idx + 1,
+          i.id,
+          i.tanggal,
+          i.pengusul,
+          i.bidang,
+          i.namaBarang,
+          i.spesifikasi || '-',
+          Number(i.jumlah) || 0,
+          i.satuan,
+          Number(i.hargaSatuan) || 0,
+          total,
+          i.prioritas,
+          i.status,
+          i.catatanBidang || '-',
+          i.catatanBendahara || '-'
+        ]);
+      });
+
+      aoa.push([]);
+      aoa.push(['', '', '', '', '', 'TOTAL KESELURUHAN USULAN', '', '', '', '', grandTotal]);
+      aoa.push(['', '', '', '', '', 'TOTAL ANGGARAN DISETUJUI', '', '', '', '', totalApproved]);
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 14 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }
+      ];
+
+      ws['!cols'] = [
+        { wch: 5 },
+        { wch: 18 },
+        { wch: 12 },
+        { wch: 22 },
+        { wch: 14 },
+        { wch: 32 },
+        { wch: 28 },
+        { wch: 8 },
+        { wch: 10 },
+        { wch: 18 },
+        { wch: 20 },
+        { wch: 10 },
+        { wch: 22 },
+        { wch: 25 },
+        { wch: 25 }
+      ];
+
+      const dataStartRow = 4;
+      const dataEndRow = dataStartRow + state.items.length;
+      for (let r = dataStartRow; r < dataEndRow; r++) {
+        const hargaRef = XLSX.utils.encode_cell({ r, c: 9 });
+        const totalRef = XLSX.utils.encode_cell({ r, c: 10 });
+        if (ws[hargaRef]) ws[hargaRef].z = '#,##0';
+        if (ws[totalRef]) ws[totalRef].z = '#,##0';
+      }
+
+      const grandTotalRef = XLSX.utils.encode_cell({ r: dataEndRow + 1, c: 10 });
+      const approvedTotalRef = XLSX.utils.encode_cell({ r: dataEndRow + 2, c: 10 });
+      if (ws[grandTotalRef]) ws[grandTotalRef].z = '#,##0';
+      if (ws[approvedTotalRef]) ws[approvedTotalRef].z = '#,##0';
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Rekap Pengadaan BOS');
+
+      const fileName = `Laporan_Pengadaan_BOS_${new Date().toISOString().split('T')[0]}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      showToast('File Excel (.xlsx) yang rapi berhasil diunduh.', 'success');
+    }
+
+    // Badge Helpers
+    function statusBadge(status) {
+      const map = {
+        'Usulan Baru': 'bg-slate-100 text-slate-700',
+        'Diajukan ke Bendahara': 'bg-indigo-100 text-indigo-700',
+        'Disetujui': 'bg-emerald-100 text-emerald-700',
+        'Ditunda': 'bg-amber-100 text-amber-700',
+        'Ditolak': 'bg-rose-100 text-rose-700'
+      };
+      return `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${map[status] || map['Usulan Baru']}">${status}</span>`;
+    }
+
+    function priorityBadge(p) {
+      const map = {
+        'Tinggi': 'bg-rose-50 text-rose-700 border-rose-200',
+        'Sedang': 'bg-amber-50 text-amber-700 border-amber-200',
+        'Rendah': 'bg-slate-50 text-slate-600 border-slate-200'
+      };
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${map[p] || map['Sedang']}">${p}</span>`;
+    }
+
+    // Views
+    function renderFormView() {
+      const defaultBidang = BIDANG_LIST.includes(state.role) ? state.role : 'Kesiswaan';
+      return `
+        <div class="max-w-3xl mx-auto">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white">
+              <h3 class="text-lg font-bold">Formulir Usulan Pengadaan Dana BOS</h3>
+              <p class="text-xs text-indigo-100 mt-0.5">Isi rincian kebutuhan dengan lengkap agar mudah diverifikasi oleh bidang terkait dan Bendahara BOS.</p>
+            </div>
+            <form onsubmit="handleFormSubmit(event)" class="p-6 space-y-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Pengusul *</label>
+                  <input id="f-pengusul" type="text" required placeholder="Contoh: Ahmad Fauzi, S.Pd" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">Ditujukan ke Bidang *</label>
+                  <select id="f-bidang" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                    ${BIDANG_LIST.map(b => `<option value="${b}" ${b === defaultBidang ? 'selected' : ''}>${b === 'Kesehatan' ? 'Kesehatan / UKS' : b}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Barang / Kegiatan *</label>
+                <input id="f-nama" type="text" required placeholder="Contoh: Proyektor LCD Ruang Kelas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Spesifikasi / Keterangan</label>
+                <textarea id="f-spek" rows="2" placeholder="Merk, ukuran, atau rincian penggunaan..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">Jumlah *</label>
+                  <input id="f-jumlah" type="number" min="1" value="1" required oninput="updateCalcPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">Satuan *</label>
+                  <input id="f-satuan" type="text" required value="Unit" placeholder="Unit / Rim / Paket" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">Prioritas</label>
+                  <select id="f-prioritas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                    <option value="Tinggi">Tinggi (Mendesak)</option>
+                    <option value="Sedang" selected>Sedang</option>
+                    <option value="Rendah">Rendah</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">Perkiraan Harga Satuan (Rp) *</label>
+                  <input id="f-harga" type="number" min="0" step="1000" value="0" required oninput="updateCalcPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div class="p-4 rounded-xl bg-indigo-50 border border-indigo-100">
+                  <div class="text-[11px] font-semibold text-indigo-700 uppercase tracking-wide">Estimasi Total Harga</div>
+                  <div id="f-total-preview" class="text-xl font-extrabold text-indigo-900 mt-0.5">Rp 0</div>
+                </div>
+              </div>
+
+              <div class="pt-2 flex justify-end gap-2">
+                <button type="reset" onclick="setTimeout(updateCalcPreview, 10)" class="px-5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Reset</button>
+                <button type="submit" class="px-6 py-2.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-600/20 transition flex items-center gap-2">
+                  <i data-lucide="send" class="w-4 h-4"></i> Kirim Usulan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRiwayatView() {
+      const items = state.items;
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-bold text-slate-900">Riwayat & Status Usulan Pengadaan</h3>
+              <p class="text-xs text-slate-500">Total ${items.length} usulan tercatat di sistem</p>
+            </div>
+            <button onclick="setView('form')" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i> Buat Usulan Baru
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                  <th class="py-3 px-4">Barang / Kegiatan</th>
+                  <th class="py-3 px-4">Bidang</th>
+                  <th class="py-3 px-4 text-right">Estimasi Total</th>
+                  <th class="py-3 px-4">Prioritas</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Catatan</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-sm">
+                ${items.length === 0 ? `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-sm">Belum ada usulan pengadaan.</td></tr>` : items.map(item => `
+                  <tr class="hover:bg-slate-50/70 transition">
+                    <td class="py-3.5 px-4">
+                      <div class="font-bold text-slate-900">${item.namaBarang}</div>
+                      <div class="text-xs text-slate-500">${item.id} &bull; ${item.pengusul} &bull; ${item.jumlah} ${item.satuan}</div>
+                    </td>
+                    <td class="py-3.5 px-4 text-xs font-semibold text-slate-700">${item.bidang}</td>
+                    <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">${formatRupiah(getTotal(item))}</td>
+                    <td class="py-3.5 px-4">${priorityBadge(item.prioritas)}</td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">${statusBadge(item.status)}</td>
+                    <td class="py-3.5 px-4 text-xs text-slate-600 max-w-[220px]">
+                      ${item.catatanBendahara ? `<div class="text-emerald-800"><span class="font-semibold">Bendahara:</span> ${item.catatanBendahara}</div>` : ''}
+                      ${item.catatanBidang ? `<div class="text-slate-600 mt-0.5"><span class="font-semibold">Bidang:</span> ${item.catatanBidang}</div>` : ''}
+                      ${!item.catatanBidang && !item.catatanBendahara ? '<span class="text-slate-400 italic">-</span>' : ''}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBidangView() {
+      const bidang = state.role;
+      const items = state.items.filter(i => i.bidang === bidang);
+      const totalNominal = items.reduce((s, i) => s + getTotal(i), 0);
+      const totalDiajukan = items.filter(i => i.status === 'Diajukan ke Bendahara' || i.status === 'Disetujui').length;
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500">Total Usulan Masuk</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${items.length} <span class="text-xs font-normal text-slate-400">item</span></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500">Diteruskan / Disetujui</div>
+              <div class="text-2xl font-extrabold text-indigo-600 mt-1">${totalDiajukan} <span class="text-xs font-normal text-slate-400">item</span></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500">Total Estimasi Anggaran</div>
+              <div class="text-2xl font-extrabold text-emerald-600 mt-1">${formatRupiah(totalNominal)}</div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900">Rekap Pengajuan Bidang ${bidang}</h3>
+                <p class="text-xs text-slate-500">Pilih prioritas dan ajukan item yang disetujui ke Bendahara BOS</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="setView('form')" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition flex items-center gap-1.5">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Tambah Pengajuan
+                </button>
+                <button onclick="setView('surat')" class="px-4 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition flex items-center gap-1.5">
+                  <i data-lucide="printer" class="w-4 h-4"></i> Cetak Surat
+                </button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <th class="py-3 px-4">Barang / Kegiatan</th>
+                    <th class="py-3 px-4 text-right">Total</th>
+                    <th class="py-3 px-4">Prioritas</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4 text-center">Ajukan</th>
+                    <th class="py-3 px-4 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${items.length === 0 ? `<tr><td colspan="6" class="py-10 text-center text-slate-400">Belum ada usulan untuk bidang ${bidang}.</td></tr>` : items.map(item => `
+                    <tr class="hover:bg-slate-50/70 transition">
+                      <td class="py-3.5 px-4">
+                        <div class="font-bold text-slate-900">${item.namaBarang}</div>
+                        <div class="text-xs text-slate-500">${item.pengusul} &bull; ${item.jumlah} ${item.satuan} &times; ${formatRupiah(item.hargaSatuan)}</div>
+                        ${item.catatanBidang ? `<div class="text-[11px] text-indigo-700 mt-0.5">Catatan: ${item.catatanBidang}</div>` : ''}
+                      </td>
+                      <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">${formatRupiah(getTotal(item))}</td>
+                      <td class="py-3.5 px-4">
+                        <select onchange="updatePriority('${item.id}', this.value)" class="text-xs font-semibold rounded-lg border border-slate-200 px-2 py-1 bg-white">
+                          <option value="Tinggi" ${item.prioritas === 'Tinggi' ? 'selected' : ''}>Tinggi</option>
+                          <option value="Sedang" ${item.prioritas === 'Sedang' ? 'selected' : ''}>Sedang</option>
+                          <option value="Rendah" ${item.prioritas === 'Rendah' ? 'selected' : ''}>Rendah</option>
+                        </select>
+                      </td>
+                      <td class="py-3.5 px-4 whitespace-nowrap">${statusBadge(item.status)}</td>
+                      <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                        ${item.status === 'Usulan Baru' ? `
+                          <button onclick="submitToBendahara('${item.id}')" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+                            Ajukan ke Bendahara
+                          </button>
+                        ` : `<span class="text-[11px] text-slate-400 font-medium">Sudah diajukan</span>`}
+                      </td>
+                      <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                        <div class="flex items-center justify-center gap-1">
+                          <button onclick="openCatatanBidangModal('${item.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition" title="Tambah/Edit Catatan Bidang">
+                            <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+                          </button>
+                          <button onclick="deleteItem('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Hapus Usulan">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBendaharaView() {
+      const filtered = state.items.filter(i => {
+        const matchBidang = state.filterBidang === 'Semua' || i.bidang === state.filterBidang;
+        const matchStatus = state.filterStatus === 'Semua' || i.status === state.filterStatus;
+        return matchBidang && matchStatus;
+      });
+
+      const totalAll = state.items.reduce((s, i) => s + getTotal(i), 0);
+      const totalApproved = state.items.filter(i => i.status === 'Disetujui').reduce((s, i) => s + getTotal(i), 0);
+      const countPending = state.items.filter(i => i.status === 'Diajukan ke Bendahara').length;
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500">Total Seluruh Usulan</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${formatRupiah(totalAll)}</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500">Total Disetujui</div>
+              <div class="text-2xl font-extrabold text-emerald-600 mt-1">${formatRupiah(totalApproved)}</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500">Menunggu Verifikasi</div>
+              <div class="text-2xl font-extrabold text-indigo-600 mt-1">${countPending} <span class="text-xs font-normal text-slate-400">item</span></div>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm no-print">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h3 class="font-bold text-slate-900 text-sm">Distribusi Estimasi Anggaran per Bidang</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition flex items-center gap-1.5">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Excel (.xlsx)
+                </button>
+                <button onclick="window.print()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-1.5">
+                  <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak
+                </button>
+                <button onclick="setView('surat')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 transition flex items-center gap-1.5">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Surat Resmi
+                </button>
+                <button onclick="setView('passwords')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition flex items-center gap-1.5">
+                  <i data-lucide="key-round" class="w-3.5 h-3.5"></i> Kelola Password Bidang
+                </button>
+              </div>
+            </div>
+            <div class="h-56 w-full">
+              <canvas id="bosChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 no-print">
+              <h3 class="font-bold text-slate-900">Daftar Pengajuan Masuk (Bendahara BOS)</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <select onchange="state.filterBidang = this.value; render();" class="text-xs font-medium rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                  <option value="Semua" ${state.filterBidang === 'Semua' ? 'selected' : ''}>Semua Bidang</option>
+                  ${BIDANG_LIST.map(b => `<option value="${b}" ${state.filterBidang === b ? 'selected' : ''}>${b}</option>`).join('')}
+                </select>
+                <select onchange="state.filterStatus = this.value; render();" class="text-xs font-medium rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                  <option value="Semua" ${state.filterStatus === 'Semua' ? 'selected' : ''}>Semua Status</option>
+                  <option value="Usulan Baru" ${state.filterStatus === 'Usulan Baru' ? 'selected' : ''}>Usulan Baru</option>
+                  <option value="Diajukan ke Bendahara" ${state.filterStatus === 'Diajukan ke Bendahara' ? 'selected' : ''}>Diajukan ke Bendahara</option>
+                  <option value="Disetujui" ${state.filterStatus === 'Disetujui' ? 'selected' : ''}>Disetujui</option>
+                  <option value="Ditunda" ${state.filterStatus === 'Ditunda' ? 'selected' : ''}>Ditunda</option>
+                  <option value="Ditolak" ${state.filterStatus === 'Ditolak' ? 'selected' : ''}>Ditolak</option>
+                </select>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <th class="py-3 px-4">Barang / Kegiatan</th>
+                    <th class="py-3 px-4">Bidang</th>
+                    <th class="py-3 px-4 text-right">Total</th>
+                    <th class="py-3 px-4">Prioritas</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4 text-center no-print">Verifikasi / Hapus</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${filtered.length === 0 ? `<tr><td colspan="6" class="py-10 text-center text-slate-400">Tidak ada data sesuai filter.</td></tr>` : filtered.map(item => `
+                    <tr class="hover:bg-slate-50/70 transition">
+                      <td class="py-3.5 px-4">
+                        <div class="font-bold text-slate-900">${item.namaBarang}</div>
+                        <div class="text-xs text-slate-500">${item.pengusul} &bull; ${item.jumlah} ${item.satuan}</div>
+                        ${item.catatanBidang ? `<div class="text-[11px] text-indigo-700 mt-0.5">Bidang: ${item.catatanBidang}</div>` : ''}
+                        ${item.catatanBendahara ? `<div class="text-[11px] text-emerald-700 mt-0.5">Bendahara: ${item.catatanBendahara}</div>` : ''}
+                      </td>
+                      <td class="py-3.5 px-4 text-xs font-semibold text-slate-700">${item.bidang}</td>
+                      <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">${formatRupiah(getTotal(item))}</td>
+                      <td class="py-3.5 px-4">${priorityBadge(item.prioritas)}</td>
+                      <td class="py-3.5 px-4 whitespace-nowrap">${statusBadge(item.status)}</td>
+                      <td class="py-3.5 px-4 text-center whitespace-nowrap no-print">
+                        <div class="flex items-center justify-center gap-1.5">
+                          <button onclick="openVerifikasiModal('${item.id}', 'Disetujui')" class="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white transition" title="Setujui">
+                            <i data-lucide="check" class="w-4 h-4"></i>
+                          </button>
+                          <button onclick="openVerifikasiModal('${item.id}', 'Ditunda')" class="p-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-500 hover:text-white transition" title="Minta Revisi / Tunda">
+                            <i data-lucide="pause" class="w-4 h-4"></i>
+                          </button>
+                          <button onclick="openVerifikasiModal('${item.id}', 'Ditolak')" class="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white transition" title="Tolak">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                          </button>
+                          <button onclick="deleteItem('${item.id}')" class="p-1.5 rounded-lg bg-slate-100 text-slate-500 hover:bg-rose-600 hover:text-white transition" title="Hapus Data Permanen">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPasswordsView() {
+      return `
+        <div class="max-w-2xl mx-auto">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-5 bg-slate-900 text-white">
+              <h3 class="text-lg font-bold">Manajemen Password Akses</h3>
+              <p class="text-xs text-slate-300 mt-0.5">Hanya Bendahara BOS yang memiliki hak akses untuk mengubah password seluruh bidang.</p>
+            </div>
+            <form onsubmit="saveAllPasswordsForm(event)" class="p-6 space-y-4">
+              ${[...BIDANG_LIST, 'bendahara'].map(key => `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <label for="pwd-${key}" class="text-sm font-semibold text-slate-700">${getRoleLabel(key)}</label>
+                  <input id="pwd-${key}" type="text" value="${state.passwords[key] || DEFAULT_PASSWORDS[key]}" class="sm:w-64 px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              `).join('')}
+              <div class="pt-2 flex justify-end">
+                <button type="submit" class="px-6 py-2.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition flex items-center gap-2">
+                  <i data-lucide="save" class="w-4 h-4"></i> Simpan Semua Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSuratView() {
+      const isBendahara = state.role === 'bendahara';
+      const items = isBendahara
+        ? state.items.filter(i => i.status === 'Diajukan ke Bendahara' || i.status === 'Disetujui')
+        : state.items.filter(i => i.bidang === state.role);
+      const total = items.reduce((s, i) => s + getTotal(i), 0);
+      const tglSurat = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      const bulanRomawi = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][new Date().getMonth()];
+      const nomorSurat = `045/SMK YP 17 BLT/04/${bulanRomawi}/BOS/${new Date().getFullYear()}`;
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Pratinjau Surat Pengajuan Resmi (Format SMK YP 17 Blitar)</h3>
+              <p class="text-xs text-slate-500">Seluruh teks kop, nomor surat, tanggal, dan nama penandatangan dapat diklik langsung untuk diedit sebelum dicetak.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="setView('${isBendahara ? 'bendahara' : 'bidang'}')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+                Kembali
+              </button>
+              <button onclick="window.print()" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition flex items-center gap-1.5">
+                <i data-lucide="printer" class="w-4 h-4"></i> Cetak / Simpan PDF
+              </button>
+            </div>
+          </div>
+
+          <div id="print-area" class="bg-white p-8 sm:p-12 rounded-2xl border border-slate-200 shadow-sm max-w-4xl mx-auto text-slate-900" style="font-family: 'Times New Roman', serif;">
+            <!-- Kop Surat -->
+            <div class="text-center border-b-4 border-double border-slate-900 pb-3 mb-6">
+              <div contenteditable="true" class="text-xs font-bold uppercase tracking-wide outline-none">YAYASAN PENDIDIKAN TUJUH BELAS</div>
+              <div contenteditable="true" class="text-2xl font-extrabold uppercase tracking-wider mt-0.5 outline-none">SMK YP 17 KOTA BLITAR</div>
+              <div contenteditable="true" class="text-xs font-semibold uppercase outline-none">NSS. 322056503004 &bull; TERAKREDITASI</div>
+              <div contenteditable="true" class="text-xs mt-1 outline-none">Kota Blitar, Jawa Timur &bull; Telp. (0342) ........</div>
+            </div>
+
+            <!-- Nomor, Lampiran, Perihal (Kiri) & Tanggal, Kepada (Kanan) sesuai contoh -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-6">
+              <div>
+                <table class="text-sm leading-snug">
+                  <tr>
+                    <td class="pr-3 align-top">Nomor</td>
+                    <td class="align-top">: <span contenteditable="true" class="outline-none">${nomorSurat}</span></td>
+                  </tr>
+                  <tr>
+                    <td class="pr-3 align-top">Lampiran</td>
+                    <td class="align-top">: <span contenteditable="true" class="outline-none">1 Bendel</span></td>
+                  </tr>
+                  <tr>
+                    <td class="pr-3 align-top">Perihal</td>
+                    <td class="align-top">: <strong>Pengajuan Pengadaan Dana BOS<br/>${isBendahara ? 'Rekapitulasi Seluruh Bidang' : 'Bidang ' + state.role}</strong></td>
+                  </tr>
+                </table>
+              </div>
+              <div class="sm:pl-12 leading-snug">
+                <div contenteditable="true" class="mb-2 outline-none">Blitar, ${tglSurat}</div>
+                <div>Kepada :</div>
+                <div class="font-bold">Yth. Bendahara BOS &amp; Kepala Sekolah</div>
+                <div>SMK YP 17 Blitar</div>
+                <div>di tempat</div>
+              </div>
+            </div>
+
+            <!-- Isi Pembuka -->
+            <p class="text-sm mb-4 text-justify leading-relaxed">
+              Dengan hormat,<br/>
+              <span class="inline-block w-8"></span>Sehubungan dengan pelaksanaan program dan kegiatan sekolah tahun anggaran ${new Date().getFullYear()}, bersama ini kami mengajukan permohonan pengadaan barang/kegiatan yang bersumber dari Dana BOS pada ${isBendahara ? 'seluruh bidang' : 'Bidang ' + state.role} dengan rincian sebagai berikut :
+            </p>
+
+            <!-- Tabel Rincian -->
+            <table class="w-full border-collapse border border-slate-900 text-xs mb-4">
+              <thead>
+                <tr class="bg-slate-100">
+                  <th class="border border-slate-900 py-2 px-2 w-8 text-center">No</th>
+                  <th class="border border-slate-900 py-2 px-2 text-left">Nama Barang / Kegiatan</th>
+                  <th class="border border-slate-900 py-2 px-2 text-center w-20">Bidang</th>
+                  <th class="border border-slate-900 py-2 px-2 text-center w-20">Volume</th>
+                  <th class="border border-slate-900 py-2 px-2 text-right w-24">Harga Satuan</th>
+                  <th class="border border-slate-900 py-2 px-2 text-right w-28">Jumlah (Rp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items.length === 0 ? `
+                  <tr><td colspan="6" class="border border-slate-900 py-4 text-center italic">Belum ada data pengajuan yang siap dicetak.</td></tr>
+                ` : items.map((item, idx) => `
+                  <tr>
+                    <td class="border border-slate-900 py-1.5 px-2 text-center">${idx + 1}</td>
+                    <td class="border border-slate-900 py-1.5 px-2">
+                      <div class="font-bold">${item.namaBarang}</div>
+                      ${item.spesifikasi ? `<div class="text-[11px] italic">${item.spesifikasi}</div>` : ''}
+                    </td>
+                    <td class="border border-slate-900 py-1.5 px-2 text-center">${item.bidang}</td>
+                    <td class="border border-slate-900 py-1.5 px-2 text-center">${item.jumlah} ${item.satuan}</td>
+                    <td class="border border-slate-900 py-1.5 px-2 text-right">${formatRupiah(item.hargaSatuan)}</td>
+                    <td class="border border-slate-900 py-1.5 px-2 text-right font-semibold">${formatRupiah(getTotal(item))}</td>
+                  </tr>
+                `).join('')}
+                <tr class="font-bold bg-slate-50">
+                  <td colspan="5" class="border border-slate-900 py-2 px-2 text-right uppercase">Total Estimasi Pengajuan</td>
+                  <td class="border border-slate-900 py-2 px-2 text-right">${formatRupiah(total)}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- Penutup -->
+            <p class="text-sm mb-8 text-justify leading-relaxed">
+              Demikian surat pengajuan ini dibuat, atas perhatian dan kerjasamanya disampaikan terima kasih.
+            </p>
+
+            <!-- Tanda Tangan -->
+            <div class="grid grid-cols-3 gap-4 text-center text-sm mt-10">
+              <div>
+                <div>Mengetahui,</div>
+                <div class="font-bold">Kepala SMK YP 17 BLITAR,</div>
+                <div class="h-20"></div>
+                <div contenteditable="true" class="font-bold underline outline-none">SRI SULASTRI, S.Pd.</div>
+                <div contenteditable="true" class="text-xs outline-none">NIP. -</div>
+              </div>
+              <div>
+                <div>Menyetujui,</div>
+                <div class="font-bold">Bendahara BOS</div>
+                <div class="h-20"></div>
+                <div contenteditable="true" class="font-bold underline outline-none">( Nama Bendahara BOS )</div>
+                <div contenteditable="true" class="text-xs outline-none">NIP. -</div>
+              </div>
+              <div>
+                <div contenteditable="true" class="outline-none">Blitar, ${tglSurat}</div>
+                <div class="font-bold">${isBendahara ? 'Koordinator Pengadaan' : getRoleLabel(state.role)}</div>
+                <div class="h-20"></div>
+                <div contenteditable="true" class="font-bold underline outline-none">( Nama Penanggung Jawab )</div>
+                <div contenteditable="true" class="text-xs outline-none">NIP. -</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById('bosChart');
+      if (!ctx) return;
+      if (state.chartInstance) {
+        state.chartInstance.destroy();
+      }
+      const dataByBidang = BIDANG_LIST.map(b =>
+        state.items.filter(i => i.bidang === b).reduce((s, i) => s + getTotal(i), 0)
+      );
+      state.chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: BIDANG_LIST,
+          datasets: [{
+            label: 'Estimasi Anggaran (Rp)',
+            data: dataByBidang,
+            backgroundColor: '#4f46e5',
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { callback: v => 'Rp ' + (v / 1000000).toFixed(1) + 'jt' }
+            }
+          }
+        }
+      });
+    }
+
+    function render() {
+      renderNavigation();
+      const titleEl = document.getElementById('page-title');
+      const subEl = document.getElementById('page-subtitle');
+      const viewEl = document.getElementById('app-view');
+
+      if (state.view === 'form') {
+        titleEl.textContent = 'Formulir Pengusulan Pengadaan';
+        subEl.textContent = 'Ajukan kebutuhan barang atau kegiatan ke bidang terkait';
+        viewEl.innerHTML = renderFormView();
+      } else if (state.view === 'riwayat') {
+        titleEl.textContent = 'Riwayat & Status Usulan';
+        subEl.textContent = 'Pantau perkembangan seluruh usulan yang masuk';
+        viewEl.innerHTML = renderRiwayatView();
+      } else if (state.view === 'bidang') {
+        titleEl.textContent = `Dashboard ${getRoleLabel(state.role)}`;
+        subEl.textContent = 'Rekap usulan masuk, atur prioritas, dan ajukan ke Bendahara BOS';
+        viewEl.innerHTML = renderBidangView();
+      } else if (state.view === 'bendahara') {
+        titleEl.textContent = 'Dashboard Bendahara BOS';
+        subEl.textContent = 'Verifikasi pengajuan dari seluruh bidang dan kelola anggaran';
+        viewEl.innerHTML = renderBendaharaView();
+        setTimeout(renderChart, 50);
+      } else if (state.view === 'passwords') {
+        titleEl.textContent = 'Manajemen Password';
+        subEl.textContent = 'Kelola password akses tiap bidang dan Bendahara BOS';
+        viewEl.innerHTML = renderPasswordsView();
+      } else if (state.view === 'surat') {
+        titleEl.textContent = 'Cetak Surat Pengajuan Resmi';
+        subEl.textContent = 'Format surat resmi siap cetak / simpan PDF';
+        viewEl.innerHTML = renderSuratView();
+      }
+
+      lucide.createIcons();
+    }
+
+    // Init
+    loadData();
+    render();
+  </script>
+</body>
+</html>
